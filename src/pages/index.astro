@@ -295,6 +295,10 @@ const pad = (n: number) => String(n).padStart(2, "0");
   import type { AsciiState, Rect } from "@lib/ascii/types";
   import { onPage, stageEngine, releaseEngine, side, sideFocus, sideLeft, sideFocusLeft, centre, PLAYLIST } from "@lib/ascii/stage";
 
+  declare const ScrollTimeline: {
+    new (opts: { source?: Element | null; axis?: "block" | "inline" | "x" | "y" }): AnimationTimeline;
+  };
+
   // Runs on every visit, including client-side navigations back to this page.
   onPage("#scene", () => {
   let alive = true;
@@ -408,7 +412,53 @@ const pad = (n: number) => String(n).padStart(2, "0");
     }
     let anchors: Anchor[] = [];
     const docTop = (el: Element) => el.getBoundingClientRect().top + scrollY;
+    /** Text magnetism: 0.55 = moves at 45% of scroll speed when centred. */
+    const MAGNET = 0.55;
+    const MAGNET_WIDTH = 0.3;
+    const magnetPull = (o: number) => -MAGNET * o * Math.exp(-((o / MAGNET_WIDTH) ** 2));
+    const scrollLinked = typeof (window as unknown as { ScrollTimeline?: unknown }).ScrollTimeline === "function" && !engine.reducedMotion;
+    const magnetTimeline = scrollLinked
+      ? new ScrollTimeline({ source: document.scrollingElement, axis: "block" })
+      : null;
+    const magnetAnims = new Map<HTMLElement, Animation>();
+
     let sceneDocTop = 0;
+    function buildMagnet() {
+      const vh = innerHeight;
+      const maxScroll = (document.scrollingElement?.scrollHeight ?? 0) - vh;
+      const textEls = [...projectEls, moreEl];
+      for (const el of textEls) {
+        magnetAnims.get(el)?.cancel();
+        magnetAnims.delete(el);
+      }
+      if (maxScroll <= 0 || !magnetTimeline) return;
+      const N = 81;
+      for (const el of textEls) {
+        const h = el.offsetHeight;
+        const elDocTop = sceneDocTop + el.offsetTop;
+        const sc = elDocTop + h / 2 - vh / 2;
+        const raw: number[] = [0, maxScroll];
+        for (let i = 0; i < N; i++) {
+          const s = sc - 2 * vh + (4 * vh * i) / (N - 1);
+          raw.push(Math.max(0, Math.min(maxScroll, s)));
+        }
+        const positions = [...new Set(raw)].sort((a, b) => a - b);
+        const keyframes: Keyframe[] = positions.map((s) => {
+          const o = (sc - s) / vh;
+          const y = magnetPull(o) * vh;
+          return {
+            offset: s / maxScroll,
+            transform: `translate3d(0, ${y.toFixed(2)}px, 0)`,
+            easing: "linear",
+          };
+        });
+        magnetAnims.set(
+          el,
+          el.animate(keyframes, { timeline: magnetTimeline, fill: "both", easing: "linear" }),
+        );
+      }
+    }
+
     function measure() {
       const vh = innerHeight;
       sceneDocTop = docTop(scene);
@@ -423,10 +473,13 @@ const pad = (n: number) => String(n).padStart(2, "0");
         { y: docTop(blog) - vh * 0.1, win: [0.5, 1] },
         { y: docTop(closing), win: [0, 1] },
       ];
+      if (scrollLinked) buildMagnet();
     }
     measure();
     addEventListener("resize", measure);
     addEventListener("load", measure);
+    const layoutObserver = scrollLinked ? new ResizeObserver(measure) : null;
+    layoutObserver?.observe(root);
 
     function scrollTarget(): number {
       const y = scrollY;
@@ -518,16 +571,26 @@ const pad = (n: number) => String(n).padStart(2, "0");
     let vel = 0;
     let introDone = false;
     let introP = 0;
-    /** Text magnetism: 0.55 = moves at 45% of scroll speed when centred. */
-    const MAGNET = 0.55;
-    const MAGNET_WIDTH = 0.3;
+
+    // Write a style only when its value changes: an unchanged write still costs style work.
+    const styleCache = new WeakMap<HTMLElement, Map<string, string>>();
+    function setStyle(el: HTMLElement, prop: string, value: string) {
+      let m = styleCache.get(el);
+      if (!m) styleCache.set(el, (m = new Map()));
+      if (m.get(prop) === value) return;
+      m.set(prop, value);
+      el.style.setProperty(prop, value);
+    }
 
     function frame(now: number) {
       const dt = Math.max(1, now - lastT) / 1000;
-      vel += ((scrollY - lastY) / dt - vel) * 0.15;
+      // Same smoothing as 0.15 per frame at 60 Hz, but independent of the refresh rate.
+      vel += ((scrollY - lastY) / dt - vel) * (1 - Math.exp(-dt * 9.75));
       lastY = scrollY;
       lastT = now;
       engine.velocity = vel;
+      // Read layout (edge blur) before any style write below, so it does not force a reflow.
+      if (edgeLive) updateEdges();
 
       const st = scrollTarget();
       if (!introDone && st > HERO + 0.02) finishIntro();
@@ -548,29 +611,32 @@ const pad = (n: number) => String(n).padStart(2, "0");
       // Purely visual; the scroll position itself is never touched.
       const vh = innerHeight;
       let indexO = 0;
-      [...projectEls, moreEl].forEach((el) => {
-        // Layout position (ignores our own transform).
-        const top = sceneDocTop + el.offsetTop - scrollY;
-        if (top + el.offsetHeight < -vh || top > 2 * vh) return;
-        const o = (top + el.offsetHeight / 2 - vh / 2) / vh; // 0 = centred
-        const pull = engine.reducedMotion ? 0 : -MAGNET * o * Math.exp(-((o / MAGNET_WIDTH) ** 2));
-        el.style.transform = `translate3d(0, ${(pull * vh).toFixed(2)}px, 0)`;
+      // Read all layout first, then write, so layout is computed once per frame.
+      // Layout position (ignores our own transform).
+      const textEls = [...projectEls, moreEl];
+      const boxes = textEls.map((el) => ({ top: sceneDocTop + el.offsetTop - scrollY, h: el.offsetHeight }));
+      textEls.forEach((el, i) => {
+        const { top, h } = boxes[i];
+        if (top + h < -vh || top > 2 * vh) return;
+        const o = (top + h / 2 - vh / 2) / vh; // 0 = centred
+        const pull = engine.reducedMotion ? 0 : magnetPull(o);
+        if (!scrollLinked) setStyle(el, "transform", `translate3d(0, ${(pull * vh).toFixed(2)}px, 0)`);
         const off = Math.abs(o + pull);
         const o2 = Math.max(0, Math.min(1, 1 - (off - 0.2) / 0.35));
-        el.style.setProperty("--o", o2.toFixed(3));
+        setStyle(el, "--o", o2.toFixed(3));
         if (el !== moreEl) indexO = Math.max(indexO, o2);
       });
       // The index arrives and leaves with the project text, not with the section edge.
-      projectIndex.style.setProperty("--index-o", indexO.toFixed(3));
-      projectIndex.style.pointerEvents = indexO > 0.3 ? "auto" : "none";
+      setStyle(projectIndex, "--index-o", indexO.toFixed(3));
+      setStyle(projectIndex, "pointer-events", indexO > 0.3 ? "auto" : "none");
       // The phone rail follows the project text too: gone after the last project.
-      rail.style.opacity = indexO.toFixed(3);
-      railIndex.textContent = String(active + 1).padStart(2, "0");
+      setStyle(rail, "opacity", indexO.toFixed(3));
+      const railText = String(active + 1).padStart(2, "0");
+      if (railIndex.textContent !== railText) railIndex.textContent = railText;
       const inScene = p > FIRST_PROJECT - 0.5 && p < FIRST_PROJECT + projectEls.length - 0.5;
       indexItems.forEach((b, i) => b.classList.toggle("is-current", inScene && i === active));
       const rp = (p - FIRST_PROJECT) / Math.max(1, projectEls.length - 1);
-      railFill.style.transform = `scaleX(${Math.max(0, Math.min(1, rp)).toFixed(4)})`;
-      if (edgeLive) updateEdges();
+      setStyle(railFill, "transform", `scaleX(${Math.max(0, Math.min(1, rp)).toFixed(4)})`);
       if (alive) requestAnimationFrame(frame);
     }
 
@@ -719,6 +785,9 @@ const pad = (n: number) => String(n).padStart(2, "0");
       cancelAnimationFrame(raf);
       releaseEngine(engine);
       themeObserver.disconnect();
+      layoutObserver?.disconnect();
+      magnetAnims.forEach((anim) => anim.cancel());
+      magnetAnims.clear();
       removeEventListener("resize", measure);
       removeEventListener("load", measure);
       removeEventListener("keydown", onKey);

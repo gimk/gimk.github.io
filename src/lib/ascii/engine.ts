@@ -17,6 +17,10 @@ const NA = ALPHAS.length;
 const NB = 2 * NA;
 /** Field clock speed (field units per second). The old code ran ~0.48/s. */
 const CLOCK = 0.62;
+/** Minimum time between two drawn frames. A 120 Hz screen then draws every
+ * second refresh (an even 60 fps) instead of missing its 8.3 ms deadline at
+ * random; 60 Hz and 90 Hz screens draw every refresh. */
+const MIN_FRAME_MS = 10;
 /** Seconds of each playlist period spent blending into the next field. */
 const PLAYLIST_BLEND = 2.2;
 /** How quickly `progress` chases `target` (higher = snappier). */
@@ -341,6 +345,7 @@ export class AsciiEngine {
   private tick(now: number) {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.tick);
+    if (now - this.last < MIN_FRAME_MS) return;
     const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     if (this.reduced) {
