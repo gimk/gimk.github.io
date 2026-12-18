@@ -5,13 +5,14 @@
  * square. Fixed, content and error-correction modules draw as solid blocks;
  * the filler and remainder modules play a texture field. The quiet zone is
  * plain. The filler animation (wave, ripple or spiral) is picked at random on
- * each mount: every frame is a complete, scannable QR code (see core.ts).
+ * each mount: every frame is a complete, scannable QR code. The encoder and
+ * the patterns come from the animated-qr package; this file only draws.
  *
  * Colours come from the theme: --color-ink glyphs on a --color-page ground.
  * Light mode: black on orange-50. Dark mode: white on slate-950, so the code
  * is inverted there (the iPhone camera and Google Lens read inverted codes).
  */
-import { build, frame, type Layout } from "./core";
+import { build, createPattern, frameAt, type Layout, type PatternName } from "animated-qr";
 
 const QZ = 4; // quiet zone, in modules
 
@@ -36,19 +37,8 @@ function hash01(x: number, y: number): number {
 }
 const UPDATES_PER_SECOND = 12;
 
-/**
- * Filler animations, from the QR maker artifact. Each returns true where the
- * filler should be dark. x, y in modules, c = centre, t in seconds.
- */
-type Pattern = (x: number, y: number, c: number, t: number) => boolean;
-const PATTERNS: Record<string, Pattern> = {
-  // Wave: diagonal bands that travel.
-  wave: (x, y, _c, t) => Math.sin((x * 0.8 + y * 0.6) / 1.6 - t * 3) > 0,
-  // Ripple: rings that grow from the centre.
-  ripple: (x, y, c, t) => Math.sin(Math.hypot(x - c, y - c) * 0.55 - t * 2) > 0,
-  // Spiral: three arms that turn.
-  spiral: (x, y, c, t) => Math.sin(Math.atan2(y - c, x - c) * 3 + Math.hypot(x - c, y - c) / 1.6 - t * 3) > 0,
-};
+/** The filler animations, from animated-qr. One is picked at random per mount. */
+const PATTERNS: PatternName[] = ["wave", "ripple", "spiral"];
 
 /** The texture field for the filler modules. */
 function fieldAt(x: number, y: number, t: number): number {
@@ -91,14 +81,14 @@ export function mountAsciiQr(
   } catch {
     /* storage blocked: a plain random pick */
   }
-  const names = Object.keys(PATTERNS).filter((n) => n !== previous);
+  const names = PATTERNS.filter((n) => n !== previous);
   const name = names[Math.floor(Math.random() * names.length)];
   try {
     sessionStorage.setItem("qr-pattern", name);
   } catch {
     /* storage blocked */
   }
-  const pattern = PATTERNS[name];
+  const pattern = createPattern(name);
   canvas.dataset.pattern = name;
 
   // Module size in device pixels: even, at least 4.
@@ -147,7 +137,7 @@ export function mountAsciiQr(
   }
 
   function drawFrame(t: number): void {
-    const mods = frame(L, (x, y) => pattern(x, y, S / 2, t));
+    const mods = frameAt(L, pattern, t);
     g.imageSmoothingEnabled = false;
     g.fillStyle = `rgb(${paper})`;
     g.fillRect(0, 0, side, side);
@@ -190,7 +180,7 @@ export function mountAsciiQr(
 
   /** One intro frame; p is the progress through the intro, 0..1. */
   function drawIntroFrame(p: number): void {
-    const mods = frame(L, (x, y) => pattern(x, y, S / 2, t));
+    const mods = frameAt(L, pattern, t);
     g.imageSmoothingEnabled = false;
     g.fillStyle = `rgb(${paper})`;
     g.fillRect(0, 0, side, side);
