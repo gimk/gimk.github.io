@@ -1,35 +1,35 @@
 ---
-title: "QR codes that move"
-description: "Animated QR codes where every frame still scans, and the small library I wrote to make them."
+title: "QR codes that move?"
+description: "How to make animated QR codes that you can still scan with your phone."
 date: "2026-12-18"
 ---
 
-Most QR codes have room to spare. A short URL uses only part of what a code can hold, and the standard fills the rest with padding bytes that scanners skip. I wanted to draw something in that space, so I wrote animated-qr, a small library that plays an animation in the padding while every frame stays a valid code.
+Most QR codes have more room than they need, because a short link fills only a part of the code and the rest is filled with spare bits that your phone skips when it reads it. I wanted to draw something in that spare space, so I wrote animated-qr, a small library that plays an animation inside a QR code while the code keeps working at every moment.
 
-Here are four of them. Point your phone at one, at any moment, and it opens the site.
+You can pick up your phone and try it with the codes below.
 
 <figure class="qr-examples">
-  <a href="https://info.cern.ch"><animated-qr text="https://info.cern.ch" pattern="wave" size="150" label="QR code for info.cern.ch"></animated-qr><span>The first website</span></a>
-  <a href="https://www.wikipedia.org"><animated-qr text="https://www.wikipedia.org" pattern="ripple" size="150" label="QR code for wikipedia.org"></animated-qr><span>Wikipedia</span></a>
-  <a href="https://www.spacejam.com/1996/"><animated-qr text="https://www.spacejam.com/1996/" pattern="spiral" size="150" label="QR code for the 1996 Space Jam site"></animated-qr><span>Space Jam, 1996</span></a>
-  <a href="https://archive.org"><animated-qr text="https://archive.org" pattern="life" size="150" label="QR code for archive.org"></animated-qr><span>Internet Archive</span></a>
+  <a href="https://info.cern.ch"><animated-qr text="https://info.cern.ch" pattern="wave" ecl="L" size="150" label="QR code for info.cern.ch"></animated-qr><span>The first website</span></a>
+  <a href="https://www.wikipedia.org"><animated-qr text="https://www.wikipedia.org" pattern="ripple" ecl="L" size="150" label="QR code for wikipedia.org"></animated-qr><span>Wikipedia</span></a>
+  <a href="https://www.spacejam.com/1996/"><animated-qr text="https://www.spacejam.com/1996/" pattern="spiral" ecl="L" size="150" label="QR code for the 1996 Space Jam site"></animated-qr><span>Space Jam, 1996</span></a>
+  <a href="https://archive.org"><animated-qr text="https://archive.org" pattern="blobs" ecl="L" size="150" label="QR code for archive.org"></animated-qr><span>Internet Archive</span></a>
 </figure>
 
 ## How it works
 
-A QR code is a grid of modules, divided into four parts:
+A QR code is a grid of small black and white squares, and those squares are split into four parts:
 
 <img src="/blogfiles/animated-qr-anatomy.svg" alt="A version 5 QR code with each zone in a colour: fixed patterns in grey, the text in blue, the animated filler in orange, error correction in purple"/>
 
-The standard fixes the grey parts: the three finder squares, the timing lines and the format bits. Your text is in blue. Neither part ever changes. Orange is the filler padding that scanners ignore, and that's where the animation draws. Purple is the error correction, computed from all of the data, filler included.
+The grey parts are the same in every QR code, and the three big squares in the corners help your phone find the code and see which way up it is. The blue part holds your link, so it stays the same for as long as the link does. The orange part is spare space that the code has to fill with something, and since your phone skips it when it reads the code, it is a good place to draw an animation. The purple part is a kind of safety net that lets your phone read the code even when a part of it is dirty or hidden, and because it depends on everything else in the code, it has to change each time the orange part changes.
 
-On each frame, a pattern function says which filler modules should be dark. The library undoes the QR mask to find the padding bytes that give that picture, then computes the Reed–Solomon error correction again. That's why the purple area flickers like noise while the orange area shows a clean wave. Every frame is a complete code, so a camera always reads the same URL.
+To play the animation, the library draws a new picture in the orange part many times a second, and each time it calculates the purple safety net again so that it matches the new picture. That is why the purple part flickers like static on an old TV while the orange part shows a clean shape. Because every single picture is a complete QR code, your phone reads the same link whatever moment it catches.
 
-Shorter text leaves more room. With a short URL at version 5, about 38% of the code can move. A 62-character URL with a query string drops that to 13%.
+The shorter your link, the more space there is to draw in: with a short link, more than a third of the code can move, but a long link of about 60 characters can leave as little as 13%.
 
 ## Using it
 
-It's on npm and has no dependencies:
+If you build websites, you can install it from npm, and it does not need any other package to work:
 
 ```bash
 npm install animated-qr
@@ -44,15 +44,15 @@ animateQr(document.querySelector("canvas"), {
 });
 ```
 
-Without a build step, you can load the web component from a CDN instead:
+If your site has no build step, you can load it from a CDN instead and write the code straight into your HTML:
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/npm/animated-qr@0.1/dist/element.js"></script>
 <animated-qr text="https://example.com" pattern="ripple"></animated-qr>
 ```
 
-It comes with four patterns: wave, ripple, spiral and Conway's Game of Life. You can also write your own as a function of x, y and time. The loop pauses when the code is off screen, and it shows a still frame to readers who turned on reduced motion.
+It comes with four patterns, called wave, ripple, spiral and blobs, and you can also draw your own with a small function. The animation stops while the code is off the screen, and people who turn off animations on their device see a still picture instead.
 
-I also use it on this site: project pages that work on a phone get a small QR tag in the bottom corner.
+I also use it on this site, where each project page that works on a phone has a small QR code in the bottom corner, so that you can open the project on your phone in one step.
 
-The code is on [GitHub](https://github.com/gimk/animated-qr), the package is on [npm](https://www.npmjs.com/package/animated-qr), and the [live demo](https://www.pantoine.com/animated-qr/) lets you try your own text, patterns and colours.
+The code is on [GitHub](https://github.com/gimk/animated-qr), the package is on [npm](https://www.npmjs.com/package/animated-qr), and on the [live demo](https://www.pantoine.com/animated-qr/) you can try your own link, patterns and colours.
