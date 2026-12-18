@@ -39,7 +39,7 @@ const projects = defineCollection({
     repoPrivate: z.boolean().optional(),
     mobileURL: z.string().optional(),
     mobileLabel: z.string().optional(),
-    mobile: z.enum(["better", "required"]).optional()
+    qrcode: z.boolean().optional()
   }),
 });
 

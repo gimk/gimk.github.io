@@ -26,8 +26,8 @@ type Props = { project: CollectionEntry<"projects">; next: CollectionEntry<"proj
 const { project, next, field, nextField } = Astro.props;
 const { Content } = await render(project);
 const date = project.data.date.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
-// The floating QR pill, only for projects that set `mobile` and have a URL.
-const mobileQrUrl = project.data.mobile ? (project.data.mobileURL ?? project.data.demoURL) : undefined;
+// The floating QR tag, only for projects that set `qrcode: true` and have a URL.
+const mobileQrUrl = project.data.qrcode ? (project.data.mobileURL ?? project.data.demoURL) : undefined;
 ---
 
 <PageLayout
