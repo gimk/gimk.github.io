@@ -7,6 +7,7 @@ demoURL: "https://photos.pantoine.com"
 demoLabel: "visit site"
 repoURL: "https://github.com/gimk/photos.pantoine.com"
 repoLabel: "view on GitHub"
+mobile: "better"
 ---
 
 ![The index of photos.pantoine.com: every photograph as a small thumbnail on a black page, under a thin serif header with the image count, a scrolling marquee, About and Collections](/projectfiles/photo-portfolio/photos-index.jpg)

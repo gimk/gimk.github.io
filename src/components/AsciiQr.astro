@@ -1,0 +1,58 @@
+---
+/**
+ * AsciiQr — an animated QR code drawn as monospace glyphs, in the theme's
+ * colours, with a small caption under it. Every frame is a scannable code.
+ *
+ * Usage: <AsciiQr url="https://photos.pantoine.com" />
+ *   size     CSS px of the code, quiet zone included (default 184)
+ *   caption  text under the code (default "scan me!"; "" for none)
+ *
+ * Not placed anywhere yet. The project schema has `mobile`, `mobileURL` and
+ * `mobileLabel` (src/content.config.ts) to decide where it shows.
+ */
+interface Props {
+  url: string;
+  size?: number;
+  caption?: string;
+  class?: string;
+}
+
+const { url, size = 184, caption = "scan me!", class: className = "" } = Astro.props;
+---
+
+<figure data-ascii-qr data-url={url} data-size={size} class:list={["ascii-qr", className]}>
+  <canvas role="img" aria-label={`QR code for ${url}`} style={`width:${size}px;height:${size}px`}></canvas>
+  {caption && <figcaption class="font-mono text-xs">{caption}</figcaption>}
+</figure>
+
+<style>
+  .ascii-qr {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+  }
+
+  .ascii-qr figcaption {
+    color: rgb(var(--color-ink) / 0.6);
+  }
+</style>
+
+<script>
+  import { onPage } from "@lib/ascii/stage";
+  import { mountAsciiQr } from "@lib/qr/ascii";
+
+  onPage("[data-ascii-qr]", () => {
+    const cleanups: (() => void)[] = [];
+    document.querySelectorAll<HTMLElement>("[data-ascii-qr]").forEach((el) => {
+      const canvas = el.querySelector("canvas");
+      const url = el.dataset.url;
+      // Skip codes that CSS hides.
+      if (canvas && url && canvas.getClientRects().length > 0) {
+        cleanups.push(mountAsciiQr(canvas, url, { cssSize: Number(el.dataset.size) || 184 }));
+      }
+    });
+    return () => cleanups.forEach((dispose) => dispose());
+  });
+</script>

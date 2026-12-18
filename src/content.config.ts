@@ -36,7 +36,10 @@ const projects = defineCollection({
     demoLabel: z.string().optional(),
     repoURL: z.string().optional(),
     repoLabel: z.string().optional(),
-    repoPrivate: z.boolean().optional()
+    repoPrivate: z.boolean().optional(),
+    mobileURL: z.string().optional(),
+    mobileLabel: z.string().optional(),
+    mobile: z.enum(["better", "required"]).optional()
   }),
 });
 
