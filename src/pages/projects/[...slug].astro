@@ -2,6 +2,7 @@
 import { type CollectionEntry, getCollection, render } from "astro:content";
 import PageLayout from "@layouts/PageLayout.astro";
 import PageIntro from "@components/stage/PageIntro.astro";
+import MobileQrFab from "@components/MobileQrFab.astro";
 import { readingTime } from "@lib/utils";
 import { fieldAt } from "@lib/ascii/stage";
 
@@ -25,6 +26,8 @@ type Props = { project: CollectionEntry<"projects">; next: CollectionEntry<"proj
 const { project, next, field, nextField } = Astro.props;
 const { Content } = await render(project);
 const date = project.data.date.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+// The floating QR pill, only for projects that set `mobile` and have a URL.
+const mobileQrUrl = project.data.mobile ? (project.data.mobileURL ?? project.data.demoURL) : undefined;
 ---
 
 <PageLayout
@@ -97,6 +100,8 @@ const date = project.data.date.toLocaleDateString("en-GB", { month: "short", yea
       </a>
     </section>
   </div>
+
+  {mobileQrUrl && <MobileQrFab url={mobileQrUrl} label={project.data.mobileLabel} />}
 </PageLayout>
 
 <script>

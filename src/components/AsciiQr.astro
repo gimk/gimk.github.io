@@ -6,6 +6,8 @@
  * Usage: <AsciiQr url="https://photos.pantoine.com" />
  *   size     CSS px of the code, quiet zone included (default 184)
  *   caption  text under the code (default "scan me!"; "" for none)
+ *   lazy     skip the automatic mount; the caller mounts it itself
+ *            (e.g. MobileQrFab mounts on first open, to spare the loop)
  *
  * Not placed anywhere yet. The project schema has `mobile`, `mobileURL` and
  * `mobileLabel` (src/content.config.ts) to decide where it shows.
@@ -15,12 +17,13 @@ interface Props {
   size?: number;
   caption?: string;
   class?: string;
+  lazy?: boolean;
 }
 
-const { url, size = 184, caption = "scan me!", class: className = "" } = Astro.props;
+const { url, size = 184, caption = "scan me!", class: className = "", lazy = false } = Astro.props;
 ---
 
-<figure data-ascii-qr data-url={url} data-size={size} class:list={["ascii-qr", className]}>
+<figure data-ascii-qr data-url={url} data-size={size} data-lazy={lazy ? "" : undefined} class:list={["ascii-qr", className]}>
   <canvas role="img" aria-label={`QR code for ${url}`} style={`width:${size}px;height:${size}px`}></canvas>
   {caption && <figcaption class="font-mono text-xs">{caption}</figcaption>}
 </figure>
@@ -48,8 +51,8 @@ const { url, size = 184, caption = "scan me!", class: className = "" } = Astro.p
     document.querySelectorAll<HTMLElement>("[data-ascii-qr]").forEach((el) => {
       const canvas = el.querySelector("canvas");
       const url = el.dataset.url;
-      // Skip codes that CSS hides.
-      if (canvas && url && canvas.getClientRects().length > 0) {
+      // Skip codes that CSS hides, and lazy codes (their caller mounts them).
+      if (canvas && url && el.dataset.lazy === undefined && canvas.getClientRects().length > 0) {
         cleanups.push(mountAsciiQr(canvas, url, { cssSize: Number(el.dataset.size) || 184 }));
       }
     });

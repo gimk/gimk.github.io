@@ -1,0 +1,536 @@
+---
+/**
+ * MobileQrFab — a floating "on mobile" pill, bottom right, that unfolds the
+ * animated QR above it on hover, focus or click. Rendered on project pages
+ * whose frontmatter sets `mobile`, and shown only where a fine cursor exists
+ * (on phones you are already on mobile). It fades out while the footer is in
+ * view, so it never covers the "Top" pill.
+ *
+ * The open choreography (≈950 ms): the pill lifts and its ▦ glyph scrambles;
+ * the card morphs out of the pill — it starts as a pill-sized, pill-rounded
+ * clip lifted exactly over the pill and grows with a spring (the clip IS the
+ * reveal); the QR mounts 180 ms in and "decodes" (mountAsciiQr's intro); the
+ * caption types in letter by letter, then a cursor blinks. Closing is a quick
+ * 180 ms reverse morph. The QR unmounts after each close: the loop in
+ * mountAsciiQr pauses only when the canvas leaves the viewport, and a
+ * visibility:hidden (even fully clipped) canvas still intersects in Chrome,
+ * so the loop would keep running while the panel is closed.
+ */
+import AsciiQr from "@components/AsciiQr.astro";
+
+interface Props {
+  url: string;
+  label?: string;
+}
+
+const { url, label = "Open on mobile" } = Astro.props;
+const panelId = `mobile-qr-panel-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<div class="mobile-qr-fab" data-mobile-qr-fab data-url={url}>
+  <!-- A tag, not a button: it does nothing on click. Hover or keyboard focus
+       shows the code. tabindex keeps it reachable from the keyboard. -->
+  <div tabindex="0" class="font-mono mobile-qr-fab-button" aria-describedby={panelId} data-mobile-qr-button>
+    <span aria-hidden="true" class="mobile-qr-fab-glyph" data-mobile-qr-glyph>▦</span>
+    {label}
+    <span class="sr-only"> — QR code to scan with your phone</span>
+  </div>
+  <div class="mobile-qr-fab-panel" id={panelId} data-mobile-qr-panel>
+    <div class="mobile-qr-fab-shadow" aria-hidden="true"></div>
+    <div class="mobile-qr-fab-card" data-mobile-qr-card>
+      <div class="mobile-qr-fab-qr">
+        <AsciiQr url={url} size={152} lazy />
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .mobile-qr-fab {
+    /* Gap between the pill and the card; also the hover bridge height. */
+    --qr-gap: 12px;
+    /* The card morph's start rect, measured in JS (see script): the pill's
+       width/height at the card's bottom-right corner, and the lift that puts
+       that rect exactly over the pill. */
+    --from-top: 100%;
+    --from-left: 0px;
+    --from-y: 0px;
+    position: fixed;
+    right: max(24px, env(safe-area-inset-right));
+    bottom: max(24px, env(safe-area-inset-bottom));
+    z-index: 40;
+    display: none;
+    transition: opacity 240ms ease;
+  }
+
+  /* The caption: closer to the code, in full ink (white in dark mode). */
+  .mobile-qr-fab :global(.ascii-qr) {
+    gap: 4px;
+  }
+
+  .mobile-qr-fab :global(.ascii-qr figcaption) {
+    color: rgb(var(--color-ink));
+  }
+
+  /* Only where a cursor can hover: on phones you are already on mobile. */
+  @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+    .mobile-qr-fab {
+      display: block;
+    }
+  }
+
+  /* Fade out while the footer is in view, so the "Top" pill stays clear. */
+  .mobile-qr-fab[data-footer-visible] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Invisible bridge over the gap: the cursor can travel from the button up
+     into the panel without leaving the wrapper. */
+  .mobile-qr-fab::before {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    height: var(--qr-gap);
+  }
+
+  /* A tag, not the site's pill: squarer corners, a dashed ink outline, ink
+     text, no pointer cursor and no UI sounds (those follow .cta-pill). */
+  .mobile-qr-fab-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: 6px;
+    border: 1px dashed rgb(var(--color-ink) / 0.3);
+    color: rgb(var(--color-ink) / 0.75);
+    font-size: 0.65rem;
+    line-height: 1;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    background: rgb(var(--color-page));
+    cursor: default;
+    user-select: none;
+    outline: none;
+    transition:
+      transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      border-color 160ms ease,
+      background-color 160ms ease;
+  }
+
+  .mobile-qr-fab-glyph {
+    color: rgb(var(--color-accent));
+  }
+
+  /* The panel wrapper: an invisible hit area the size of the open card, so
+     the cursor counts as "inside" even while the card is still morphing. */
+  .mobile-qr-fab-panel {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + var(--qr-gap));
+    visibility: hidden;
+    transition: visibility 0s linear 180ms;
+  }
+
+  /* The card's shadow lives outside the clipped card, so the clip cannot
+     cut it; it fades in as the card grows. */
+  .mobile-qr-fab-shadow {
+    position: absolute;
+    inset: 0;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.25);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 100ms ease;
+  }
+
+  /* The card morphs out of the pill: it starts as a pill-sized, pill-rounded
+     clip at its bottom-right corner, lifted down to sit exactly over the
+     pill, and grows to full size with a spring. No opacity fade — the clip
+     IS the reveal. */
+  .mobile-qr-fab-card {
+    position: relative;
+    padding: 14px;
+    background: rgb(var(--color-page));
+    border: 1px solid rgb(var(--color-ink) / 0.12);
+    border-radius: 14px;
+    clip-path: inset(var(--from-top) 0 0 var(--from-left) round 6px);
+    transform: translateY(var(--from-y));
+    transition:
+      clip-path 180ms cubic-bezier(0.4, 0, 1, 1),
+      transform 180ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  /* While closing, the card sweeps down over the pill: let the pointer fall
+     through, so the sweep cannot re-trigger hover and reopen the panel. */
+  .mobile-qr-fab[data-closing] .mobile-qr-fab-card {
+    pointer-events: none;
+  }
+
+  .mobile-qr-fab-qr {
+    display: flex;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 100ms ease;
+  }
+
+  /* Open: hover, focus within (unless Escape dismissed it), or a click
+     latched the panel open. */
+  .mobile-qr-fab:hover .mobile-qr-fab-panel,
+  .mobile-qr-fab[data-open] .mobile-qr-fab-panel,
+  .mobile-qr-fab:has(:focus-visible):not([data-dismissed]) .mobile-qr-fab-panel {
+    visibility: visible;
+    transition: visibility 0s;
+  }
+
+  .mobile-qr-fab:hover .mobile-qr-fab-card,
+  .mobile-qr-fab[data-open] .mobile-qr-fab-card,
+  .mobile-qr-fab:has(:focus-visible):not([data-dismissed]) .mobile-qr-fab-card {
+    clip-path: inset(0 0 0 0 round 14px);
+    transform: none;
+    transition:
+      clip-path 420ms cubic-bezier(0.34, 1.4, 0.64, 1) 40ms,
+      transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1) 40ms;
+  }
+
+  .mobile-qr-fab:hover .mobile-qr-fab-shadow,
+  .mobile-qr-fab[data-open] .mobile-qr-fab-shadow,
+  .mobile-qr-fab:has(:focus-visible):not([data-dismissed]) .mobile-qr-fab-shadow {
+    opacity: 1;
+    transition: opacity 420ms ease 40ms;
+  }
+
+  .mobile-qr-fab:hover .mobile-qr-fab-qr,
+  .mobile-qr-fab[data-open] .mobile-qr-fab-qr,
+  .mobile-qr-fab:has(:focus-visible):not([data-dismissed]) .mobile-qr-fab-qr {
+    opacity: 1;
+    transition: opacity 120ms ease;
+  }
+
+  /* The pill reacts: it lifts with a springy ease and goes full accent. */
+  .mobile-qr-fab:hover .mobile-qr-fab-button,
+  .mobile-qr-fab[data-open] .mobile-qr-fab-button,
+  .mobile-qr-fab:has(:focus-visible):not([data-dismissed]) .mobile-qr-fab-button {
+    transform: translateY(-2px);
+    border-style: solid;
+    border-color: rgb(var(--color-accent));
+    color: rgb(var(--color-accent));
+    /* The accent tint over a solid page colour, so the stage does not show through. */
+    background:
+      linear-gradient(rgb(var(--color-accent) / 0.08), rgb(var(--color-accent) / 0.08)),
+      rgb(var(--color-page));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    /* Fade only: no morph, no lift, no scramble, no typing, no scan line. */
+    .mobile-qr-fab-panel {
+      opacity: 0;
+      transition:
+        opacity 150ms ease,
+        visibility 0s linear 150ms;
+    }
+
+    .mobile-qr-fab:hover .mobile-qr-fab-panel,
+    .mobile-qr-fab[data-open] .mobile-qr-fab-panel,
+    .mobile-qr-fab:has(:focus-visible):not([data-dismissed]) .mobile-qr-fab-panel {
+      opacity: 1;
+      transition:
+        opacity 150ms ease,
+        visibility 0s;
+    }
+
+    .mobile-qr-fab-card,
+    .mobile-qr-fab:hover .mobile-qr-fab-card,
+    .mobile-qr-fab[data-open] .mobile-qr-fab-card,
+    .mobile-qr-fab:has(:focus-visible):not([data-dismissed]) .mobile-qr-fab-card {
+      clip-path: none;
+      transform: none;
+      transition: none;
+    }
+
+    .mobile-qr-fab-shadow,
+    .mobile-qr-fab:hover .mobile-qr-fab-shadow,
+    .mobile-qr-fab[data-open] .mobile-qr-fab-shadow,
+    .mobile-qr-fab:has(:focus-visible):not([data-dismissed]) .mobile-qr-fab-shadow {
+      transition: opacity 150ms ease;
+    }
+
+    .mobile-qr-fab-qr,
+    .mobile-qr-fab:hover .mobile-qr-fab-qr,
+    .mobile-qr-fab[data-open] .mobile-qr-fab-qr,
+    .mobile-qr-fab:has(:focus-visible):not([data-dismissed]) .mobile-qr-fab-qr {
+      transition: opacity 150ms ease;
+    }
+
+    .mobile-qr-fab-button {
+      transition:
+        border-color 160ms ease,
+        background-color 160ms ease;
+    }
+
+    .mobile-qr-fab:hover .mobile-qr-fab-button,
+    .mobile-qr-fab[data-open] .mobile-qr-fab-button,
+    .mobile-qr-fab:has(:focus-visible):not([data-dismissed]) .mobile-qr-fab-button {
+      transform: none;
+    }
+  }
+</style>
+
+<script>
+  import { onPage } from "@lib/ascii/stage";
+  import { mountAsciiQr } from "@lib/qr/ascii";
+
+  onPage("[data-mobile-qr-fab]", () => {
+    const cleanups: (() => void)[] = [];
+
+    document.querySelectorAll<HTMLElement>("[data-mobile-qr-fab]").forEach((fab) => {
+      const button = fab.querySelector<HTMLElement>("[data-mobile-qr-button]");
+      const panel = fab.querySelector<HTMLElement>("[data-mobile-qr-panel]");
+      const card = fab.querySelector<HTMLElement>("[data-mobile-qr-card]");
+      const canvas = panel?.querySelector("canvas");
+      const caption = panel?.querySelector("figcaption");
+      const glyphEl = button?.querySelector<HTMLElement>("[data-mobile-qr-glyph]");
+      const url = fab.dataset.url;
+      if (!button || !panel || !card || !canvas || !url) return;
+
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let dispose: (() => void) | null = null;
+      let unmountTimer = 0;
+      let mountTimer = 0;
+      let captionTimer = 0;
+      let scrambleTimer = 0;
+      let wasOpen = false;
+
+      // ---- The card's start rect: the pill's size, measured on mount ----
+      // (and on resize / when the font loads). Read-only measurements, so the
+      // vars are always set before an open transition starts.
+      let measured = "";
+      const measure = () => {
+        const b = button.getBoundingClientRect();
+        const c = card.getBoundingClientRect();
+        const gap = parseFloat(getComputedStyle(fab).getPropertyValue("--qr-gap")) || 12;
+        const next = [c.height - b.height, c.width - b.width, b.height + gap]
+          .map((v) => `${Math.max(0, Math.round(v * 100) / 100)}px`)
+          .join(" ");
+        if (next === measured) return;
+        measured = next;
+        const [top, left, y] = next.split(" ");
+        fab.style.setProperty("--from-top", top);
+        fab.style.setProperty("--from-left", left);
+        fab.style.setProperty("--from-y", y);
+      };
+      measure();
+      window.addEventListener("resize", measure);
+      document.fonts?.ready.then(measure);
+
+      // ---- The QR mounts 180 ms into the open and decodes in (intro) ----
+      const mount = () => {
+        if (dispose) return;
+        dispose = mountAsciiQr(canvas, url, { cssSize: 152, intro: 640 });
+      };
+      const unmount = () => {
+        dispose?.();
+        dispose = null;
+        // Blank the canvas: a former open's frame must not show on re-open.
+        canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+      };
+
+      // ---- The pill's ▦ glyph scrambles once per open (~180 ms) ----
+      const GLYPHS = ["▖", "▘", "▝", "▗", "▚", "▞", "▦"];
+      const scramble = () => {
+        if (!glyphEl || reducedMotion.matches) return;
+        window.clearInterval(scrambleTimer);
+        const t0 = performance.now();
+        let i = 0;
+        scrambleTimer = window.setInterval(() => {
+          glyphEl.textContent = GLYPHS[(++i % GLYPHS.length)];
+          if (performance.now() - t0 >= 180) {
+            window.clearInterval(scrambleTimer);
+            glyphEl.textContent = "▦";
+          }
+        }, 26);
+      };
+      const unscramble = () => {
+        window.clearInterval(scrambleTimer);
+        if (glyphEl) glyphEl.textContent = "▦";
+      };
+
+      // ---- The caption types in letter by letter, then a cursor blinks ----
+      let captionSpans: HTMLElement[] = [];
+      let cursorEl: HTMLElement | null = null;
+      let captionAnims: Animation[] = [];
+      const setupCaption = () => {
+        if (!caption || captionSpans.length) return;
+        const text = caption.textContent ?? "";
+        caption.textContent = "";
+        captionSpans = [...text].map((ch) => {
+          const s = document.createElement("span");
+          s.textContent = ch === " " ? "\u00a0" : ch;
+          s.style.opacity = "0";
+          caption.appendChild(s);
+          return s;
+        });
+        cursorEl = document.createElement("span");
+        cursorEl.textContent = "▌";
+        cursorEl.style.color = "rgb(var(--color-accent))";
+        cursorEl.style.opacity = "0";
+        // Out of the flow, so the caption stays centred under the code.
+        cursorEl.style.position = "absolute";
+        cursorEl.style.left = "100%";
+        caption.style.position = "relative";
+        caption.appendChild(cursorEl);
+      };
+      const typeCaption = () => {
+        if (!caption) return;
+        if (reducedMotion.matches) {
+          captionSpans.forEach((s) => (s.style.opacity = "1"));
+          return;
+        }
+        setupCaption();
+        captionAnims.forEach((a) => a.cancel());
+        captionAnims = captionSpans.map((s, i) => {
+          s.style.opacity = "0";
+          return s.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 80, delay: 700 + i * 28, fill: "forwards" });
+        });
+        if (cursorEl) {
+          cursorEl.style.opacity = "0";
+          captionAnims.push(
+            cursorEl.animate(
+              [
+                { opacity: 1, offset: 0 },
+                { opacity: 1, offset: 0.5 },
+                { opacity: 0, offset: 0.5 },
+                { opacity: 0, offset: 1 },
+              ],
+              { duration: 200, delay: 700 + captionSpans.length * 28, iterations: 3, fill: "forwards" },
+            ),
+          );
+        }
+      };
+      const resetCaption = () => {
+        captionAnims.forEach((a) => a.cancel());
+        captionAnims = [];
+        captionSpans.forEach((s) => (s.style.opacity = "0"));
+        if (cursorEl) cursorEl.style.opacity = "0";
+      };
+      if (!reducedMotion.matches) setupCaption();
+
+      // Open when hovered, latched open by a click, or focused (unless
+      // Escape dismissed it). Mirrors the CSS selectors above.
+      const isOpen = () =>
+        fab.matches(":hover") ||
+        fab.hasAttribute("data-open") ||
+        (fab.matches(":has(:focus-visible)") && !fab.hasAttribute("data-dismissed"));
+
+      const sync = () => {
+        const open = isOpen();
+        button.toggleAttribute("data-expanded", open);
+        window.clearTimeout(unmountTimer);
+        if (open) {
+          window.clearTimeout(mountTimer);
+          window.clearTimeout(captionTimer);
+          fab.removeAttribute("data-closing");
+          if (!wasOpen) {
+            // The open choreography: scramble, type, then decode the QR.
+            scramble();
+            typeCaption();
+            if (!dispose) {
+              mountTimer = window.setTimeout(() => {
+                if (isOpen()) mount();
+              }, 180);
+            }
+          }
+        } else if (wasOpen) {
+          // Closing: quick reverse morph; the QR unmounts after it finishes.
+          window.clearTimeout(mountTimer);
+          fab.setAttribute("data-closing", "");
+          unscramble();
+          captionTimer = window.setTimeout(resetCaption, 220);
+          unmountTimer = window.setTimeout(() => {
+            if (isOpen()) return;
+            unmount();
+            fab.removeAttribute("data-closing");
+            resetCaption();
+            button.removeAttribute("data-expanded");
+          }, 220);
+        }
+        wasOpen = open;
+      };
+
+      // The pill is not a toggle: hover or keyboard focus opens it. A mouse
+      // click only gives focus, which is not focus-visible, so it does not
+      // keep the card open after the cursor leaves.
+      const onClick = () => {
+        fab.removeAttribute("data-dismissed");
+        sync();
+      };
+
+      const onKeydown = (event: KeyboardEvent) => {
+        if (event.key !== "Escape" || !isOpen()) return;
+        fab.removeAttribute("data-open");
+        fab.setAttribute("data-dismissed", "");
+        button.focus();
+        sync();
+      };
+
+      const onDocumentClick = (event: MouseEvent) => {
+        if (!fab.hasAttribute("data-open") || fab.contains(event.target as Node)) return;
+        fab.removeAttribute("data-open");
+        sync();
+      };
+
+      const onFocusOut = (event: FocusEvent) => {
+        if (fab.contains(event.relatedTarget as Node | null)) return;
+        // Focus left the wrapper: a dismissed panel may open again.
+        fab.removeAttribute("data-dismissed");
+        sync();
+      };
+
+      fab.addEventListener("pointerenter", sync);
+      fab.addEventListener("pointerleave", sync);
+      fab.addEventListener("focusin", sync);
+      fab.addEventListener("focusout", onFocusOut);
+      button.addEventListener("click", onClick);
+      document.addEventListener("keydown", onKeydown);
+      document.addEventListener("click", onDocumentClick);
+
+      // Hide while the footer is in view, so the "Top" pill stays clear.
+      const footer = document.querySelector("footer");
+      let footerObserver: IntersectionObserver | undefined;
+      if (footer) {
+        footerObserver = new IntersectionObserver(([entry]) => {
+          fab.toggleAttribute("data-footer-visible", entry.isIntersecting);
+          if (entry.isIntersecting) {
+            fab.removeAttribute("data-open");
+            sync();
+          }
+        });
+        footerObserver.observe(footer);
+      }
+
+      sync();
+
+      cleanups.push(() => {
+        window.clearTimeout(unmountTimer);
+        window.clearTimeout(mountTimer);
+        window.clearTimeout(captionTimer);
+        window.clearInterval(scrambleTimer);
+        captionAnims.forEach((a) => a.cancel());
+        window.removeEventListener("resize", measure);
+        unmount();
+        fab.removeEventListener("pointerenter", sync);
+        fab.removeEventListener("pointerleave", sync);
+        fab.removeEventListener("focusin", sync);
+        fab.removeEventListener("focusout", onFocusOut);
+        button.removeEventListener("click", onClick);
+        document.removeEventListener("keydown", onKeydown);
+        document.removeEventListener("click", onDocumentClick);
+        footerObserver?.disconnect();
+      });
+    });
+
+    return () => cleanups.forEach((cleanup) => cleanup());
+  });
+</script>
