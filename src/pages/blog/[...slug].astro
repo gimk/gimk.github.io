@@ -2,6 +2,7 @@
 import { type CollectionEntry, getCollection, render } from "astro:content";
 import PageLayout from "@layouts/PageLayout.astro";
 import PageIntro from "@components/stage/PageIntro.astro";
+import AnimatedQrElement from "@components/AnimatedQrElement.astro";
 import { readingTime } from "@lib/utils";
 
 export async function getStaticPaths() {
@@ -57,6 +58,7 @@ const date = post.data.date.toLocaleDateString("en-GB", { day: "numeric", month:
     <div id="post-body" class="reading-body mx-auto max-w-2xl pb-[16vh]">
       <article>
         <Content />
+        {post.body?.includes("<animated-qr") && <AnimatedQrElement />}
       </article>
     </div>
 

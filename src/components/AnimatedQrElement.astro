@@ -1,0 +1,47 @@
+---
+/**
+ * AnimatedQrElement — registers the <animated-qr> web component from the
+ * animated-qr package, for blog posts that write the tag in their Markdown.
+ * The blog page renders it only when the post body contains "<animated-qr".
+ *
+ * Markdown usage:
+ *   <figure class="qr-examples">
+ *     <a href="https://info.cern.ch"><animated-qr text="https://info.cern.ch" pattern="wave" size="150"></animated-qr><span>Label</span></a>
+ *   </figure>
+ */
+---
+
+<script>
+  import "animated-qr/element";
+</script>
+
+<style is:global>
+  .reading-body article figure.qr-examples {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    margin: 2.5rem 0;
+  }
+  @media (min-width: 640px) {
+    .reading-body article figure.qr-examples {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .qr-examples a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+  }
+  .qr-examples animated-qr {
+    display: block;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .qr-examples span {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 0.75rem;
+    color: rgb(var(--color-ink) / 0.6);
+  }
+</style>
