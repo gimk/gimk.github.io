@@ -7,6 +7,7 @@ demoURL: "https://colors.pantoine.com"
 demoLabel: "visit site"
 repoURL: "https://github.com/gimk/colors.pantoine.com"
 repoLabel: "view on GitHub"
+qrcode: true
 ---
 
 ![Colors review board showing six named palettes side by side, each swatch labelled with its step, hex value, and contrast ratios](/projectfiles/colors-studio/colors-cover.png)
