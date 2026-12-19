@@ -2,6 +2,8 @@
 title: "QR codes that move?"
 description: "How to make animated QR codes that you can still scan with your phone."
 date: "2026-12-18"
+mobileURL: "https://github.com/gimk/animated-qr"
+qrcode: true
 ---
 
 Most QR codes have more room than they need, because a short link fills only a part of the code and the rest is filled with spare bits that your phone skips when it reads it. I wanted to draw something in that spare space, so I wrote animated-qr, a small library that plays an animation inside a QR code while the code keeps working at every moment.
@@ -19,7 +21,17 @@ You can pick up your phone and try it with the codes below.
 
 A QR code is a grid of small black and white squares, and those squares are split into four parts:
 
-<img src="/blogfiles/animated-qr-anatomy.svg" alt="A version 5 QR code with each zone in a colour: fixed patterns in grey, the text in blue, the animated filler in orange, error correction in purple"/>
+<figure class="qr-anatomy">
+  <animated-qr text="https://example.com" pattern="wave" ecl="L" min-version="5" size="260" function-color="#334155" content-color="#1d4ed8" filler-color="#c2410c" error-correction-color="#6d28d9" label="Animated version 5 QR code with each zone in a colour: fixed patterns in grey, your data in blue, animated filler in orange, error correction in purple"></animated-qr>
+  <figcaption class="qr-anatomy-legend">
+    <ul class="qr-anatomy-zones">
+      <li><span class="qr-swatch" style="background:#334155" aria-hidden="true"></span><div><strong>Fixed patterns</strong><p>Finder squares, timing, alignment, format. Never change.</p></div></li>
+      <li><span class="qr-swatch" style="background:#1d4ed8" aria-hidden="true"></span><div><strong>Your data</strong><p>Mode, length and the bytes of your text. Never change.</p></div></li>
+      <li><span class="qr-swatch" style="background:#c2410c" aria-hidden="true"></span><div><strong>Filler</strong><p>Unused padding bytes. Your animation draws here.</p></div></li>
+      <li><span class="qr-swatch" style="background:#6d28d9" aria-hidden="true"></span><div><strong>Error correction</strong><p>Reed–Solomon bytes. Calculated again each frame.</p></div></li>
+    </ul>
+  </figcaption>
+</figure>
 
 The grey parts are the same in every QR code, and the three big squares in the corners help your phone find the code and see which way up it is. The blue part holds your link, so it stays the same for as long as the link does. The orange part is spare space that the code has to fill with something, and since your phone skips it when it reads the code, it is a good place to draw an animation. The purple part is a kind of safety net that lets your phone read the code even when a part of it is dirty or hidden, and because it depends on everything else in the code, it has to change each time the orange part changes.
 

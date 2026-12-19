@@ -9,7 +9,10 @@ const blog = defineCollection({
     description: z.string(),
     date: z.coerce.date(),
     ogImage: z.string().optional(),
-    draft: z.boolean().optional()
+    draft: z.boolean().optional(),
+    mobileURL: z.string().optional(),
+    mobileLabel: z.string().optional(),
+    qrcode: z.boolean().optional()
   }),
 });
 

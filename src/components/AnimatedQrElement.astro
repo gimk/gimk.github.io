@@ -44,4 +44,70 @@
     font-size: 0.75rem;
     color: rgb(var(--color-ink) / 0.6);
   }
+  .reading-body article figure.qr-anatomy {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 24px;
+    align-items: center;
+    margin: 2.5rem 0;
+    padding: 20px;
+    border-radius: 8px;
+    border: 1px solid rgb(var(--color-ink) / 0.1);
+    background: rgb(var(--color-ink) / 0.02);
+  }
+  @media (min-width: 640px) {
+    .reading-body article figure.qr-anatomy {
+      grid-template-columns: auto 1fr;
+      gap: 28px;
+      padding: 24px;
+    }
+  }
+  .qr-anatomy animated-qr {
+    display: block;
+    justify-self: center;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .reading-body article figure.qr-anatomy figcaption.qr-anatomy-legend {
+    margin: 0;
+    color: inherit;
+  }
+  .reading-body article .qr-anatomy-zones {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .reading-body article .qr-anatomy-zones li {
+    display: grid;
+    grid-template-columns: 14px 1fr;
+    gap: 12px;
+    align-items: start;
+    margin: 0;
+    padding: 0;
+  }
+  .qr-anatomy-zones .qr-swatch {
+    width: 14px;
+    height: 14px;
+    margin-top: 3px;
+    border-radius: 3px;
+    display: block;
+  }
+  .qr-anatomy-zones strong {
+    display: block;
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: rgb(var(--color-ink));
+    line-height: 1.4;
+  }
+  .qr-anatomy-zones p {
+    margin: 2px 0 0;
+    font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: rgb(var(--color-ink) / 0.65);
+  }
 </style>

@@ -2,6 +2,7 @@
 import { type CollectionEntry, getCollection, render } from "astro:content";
 import PageLayout from "@layouts/PageLayout.astro";
 import PageIntro from "@components/stage/PageIntro.astro";
+import MobileQrFab from "@components/MobileQrFab.astro";
 import AnimatedQrElement from "@components/AnimatedQrElement.astro";
 import { readingTime } from "@lib/utils";
 
@@ -24,6 +25,7 @@ type Props = {
 const { post, newer, older } = Astro.props;
 const { Content } = await render(post);
 const date = post.data.date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const mobileQrUrl = post.data.qrcode ? post.data.mobileURL : undefined;
 ---
 
 <PageLayout
@@ -87,6 +89,8 @@ const date = post.data.date.toLocaleDateString("en-GB", { day: "numeric", month:
       }
     </nav>
   </div>
+
+  {mobileQrUrl && <MobileQrFab url={mobileQrUrl} label={post.data.mobileLabel} />}
 </PageLayout>
 
 <script>
