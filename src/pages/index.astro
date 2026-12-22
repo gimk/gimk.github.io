@@ -2,6 +2,7 @@
 import { getCollection } from "astro:content";
 import PageLayout from "@layouts/PageLayout.astro";
 import HomeOutro from "@components/home/HomeOutro.astro";
+import HomeGlobe from "@components/home/HomeGlobe.astro";
 import ExperienceCounter from "@components/ExperienceCounter.astro";
 import { SOCIALS, HOME } from "@consts";
 
@@ -75,6 +76,17 @@ const pad = (n: number) => String(n).padStart(2, "0");
             ))
           }
         </ul>
+        <!-- Keyboard and screen readers get a real button; everyone else
+             finds the globe with a double click on the animation. It shows on
+             :focus-visible only, so mouse users never see it. -->
+        <button
+          type="button"
+          id="home-globe-toggle"
+          class="sr-only focus-visible:not-sr-only cta-pill font-mono self-start"
+          aria-pressed="false"
+        >
+          Show my sites on a globe
+        </button>
       </div>
       <p data-intro class="scroll-cue hidden md:block absolute bottom-6 left-0 font-mono text-[10px] uppercase tracking-[0.3em] opacity-50">
         Scroll
@@ -162,6 +174,9 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
     <HomeOutro />
   </div>
+
+  <!-- The globe layer is hidden until the hero animation becomes the globe. -->
+  <HomeGlobe />
 </PageLayout>
 
 <style is:global>
@@ -286,14 +301,20 @@ const pad = (n: number) => String(n).padStart(2, "0");
   .scene-project {
     opacity: var(--o, 1);
   }
+
+  /* A double tap on the hero must not zoom the page. */
+  #hero {
+    touch-action: manipulation;
+  }
 </style>
 
 <script>
   import type { Rgba } from "@lib/ascii/engine";
   import { ICONS } from "@lib/ascii/icons";
   import { iconShape, imageSample, imageShape, type ImageSample } from "@lib/ascii/shapes";
-  import type { AsciiState, Rect } from "@lib/ascii/types";
+  import type { AsciiState, Rect, ShapeBuffer } from "@lib/ascii/types";
   import { onPage, stageEngine, releaseEngine, side, sideFocus, sideLeft, sideFocusLeft, centre, PLAYLIST } from "@lib/ascii/stage";
+  import { createHomeGlobe, type HomeGlobe as HomeGlobeController } from "@lib/home-globe";
 
   declare const ScrollTimeline: {
     new (opts: { source?: Element | null; axis?: "block" | "inline" | "x" | "y" }): AnimationTimeline;
@@ -322,20 +343,61 @@ const pad = (n: number) => String(n).padStart(2, "0");
     // straight to its place here instead of replaying the opening wave.
     const arriving = engine.carrying || root.dataset.navigated === "1";
 
+    const HERO = 2;
+    const FIRST_PROJECT = 3;
+    let homeGlobe: HomeGlobeController | null = null;
+
     // ---- Theme / inks: muted field, accent shape and peaks ----
     const projectImages: (ImageSample | null)[] = projectEls.map(() => null);
+    /** Icon fallbacks, created once; loaded thumbnails replace them. */
+    const iconBuffers = projectEls.map((el) => iconShape(ICONS[el.dataset.icon ?? ""] ?? ICONS.blank));
+    /** Image shapes are cached per project and per theme. */
+    const projectShapeCache = projectEls.map(() => ({ dark: null as ShapeBuffer | null, light: null as ShapeBuffer | null }));
     const isDark = () => root.classList.contains("dark");
-    function applyTheme() {
-      const accent = getComputedStyle(root).getPropertyValue("--color-accent").trim().split(/\s+/).map(Number);
+    const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    let lastInkAlpha: number | null = null;
+    let lastInkDark: boolean | null = null;
+
+    function projectShape(i: number, dark: boolean): ShapeBuffer {
+      const img = projectImages[i];
+      if (!img) return iconBuffers[i]!;
+      const cache = projectShapeCache[i]!;
+      const key = dark ? "dark" : "light";
+      if (!cache[key]) {
+        cache[key] = imageShape(img, { lightInk: dark, contrast: 1.3, floor: 0.35, fadeBottom: 0 });
+      }
+      return cache[key]!;
+    }
+
+    function registerProjectShapes() {
       const dark = isDark();
-      const fieldInk: Rgba = dark ? [255, 255, 255, 0.34] : [20, 20, 20, 0.34];
+      projectEls.forEach((_, i) => engine.setShape(`project-${i}`, projectShape(i, dark)));
+    }
+
+    /** The only function that sets the engine inks. */
+    function applyInks(themeChanged = false) {
+      const dark = isDark();
+      const scrollWeight = clamp01(1 - (engine.progress - HERO));
+      const weight = (homeGlobe?.inkWeight ?? 0) * scrollWeight;
+      const globeAlpha = dark ? 0.8 : 0.85;
+      const alpha = 0.34 + (globeAlpha - 0.34) * weight;
+      if (!themeChanged && lastInkDark === dark && lastInkAlpha !== null && Math.abs(alpha - lastInkAlpha) <= 0.005) {
+        return;
+      }
+      const accent = getComputedStyle(root).getPropertyValue("--color-accent").trim().split(/\s+/).map(Number);
+      const fieldInk: Rgba = dark ? [255, 255, 255, alpha] : [20, 20, 20, alpha];
       const shapeInk: Rgba = [accent[0], accent[1], accent[2], dark ? 0.95 : 1];
       engine.setInks(fieldInk, shapeInk);
-      projectImages.forEach((img, i) => {
-        if (img) engine.setShape(`project-${i}`, imageShape(img, { lightInk: dark, contrast: 1.3, floor: 0.35, fadeBottom: 0 }));
-      });
+      lastInkAlpha = alpha;
+      lastInkDark = dark;
     }
-    const themeObserver = new MutationObserver(applyTheme);
+
+    function applyTheme(themeChanged = false) {
+      applyInks(themeChanged);
+      registerProjectShapes();
+    }
+
+    const themeObserver = new MutationObserver(() => applyTheme(true));
     themeObserver.observe(root, { attributes: true, attributeFilter: ["class"] });
 
     // ---- Preload the featured projects ----
@@ -348,11 +410,14 @@ const pad = (n: number) => String(n).padStart(2, "0");
     const lightweight = !!conn?.saveData || /2g/.test(conn?.effectiveType ?? "");
     let projectsLoaded = 0;
     projectEls.forEach((el, i) => {
-      engine.setShape(`project-${i}`, iconShape(ICONS[el.dataset.icon ?? ""] ?? ICONS.blank));
       const thumb = new Promise<void>((resolve) => {
         const img = new Image();
         img.onload = () => {
+          // Invalidate both theme entries. Only the current theme is rebuilt
+          // now; the other one is built if a later theme change needs it.
           projectImages[i] = imageSample(img);
+          projectShapeCache[i]!.dark = null;
+          projectShapeCache[i]!.light = null;
           applyTheme();
           resolve();
         };
@@ -375,10 +440,22 @@ const pad = (n: number) => String(n).padStart(2, "0");
     };
 
     // ---- States ----
+    const waveHero: AsciiState = {
+      id: "hero",
+      field: "wave",
+      fields: PLAYLIST,
+      period: 6,
+      shape: null,
+      frame: side,
+      focus: sideFocus,
+      intensity: 1,
+      ambient: 1,
+      accent: 1,
+    };
     const states: AsciiState[] = [
       { id: "seed", field: "wave", shape: null, frame: seed, intensity: 1, ambient: 1, accent: 0.8 },
       { id: "bloom", field: "wave", shape: null, frame: bloom, intensity: 0.9, ambient: 1, accent: 0.6 },
-      { id: "hero", field: "wave", fields: PLAYLIST, period: 6, shape: null, frame: side, focus: sideFocus, intensity: 1, ambient: 1, accent: 1 },
+      waveHero,
       ...projectEls.map((el, i) => ({
         id: `project-${i}`,
         field: el.dataset.field ?? "wave",
@@ -398,9 +475,16 @@ const pad = (n: number) => String(n).padStart(2, "0");
       { id: "blog", field: "grid", shape: null, frame: sideLeft, focus: sideFocusLeft, intensity: 0.45, ambient: 0.9 },
       { id: "closing", field: "rings", shape: null, frame: centre, intensity: 0.85, ambient: 1, accent: 0.5 },
     ];
-    engine.setStates(states);
-    const HERO = 2;
-    const FIRST_PROJECT = 3;
+    /**
+     * Register every project shape (loaded thumbnail or icon fallback) and the
+     * home states. The engine's hold() clears all shapes and states, so this
+     * runs at start and after every globe transition.
+     */
+    function registerHome() {
+      registerProjectShapes();
+      engine.setStates(states);
+    }
+    registerHome();
 
     // ---- Scroll → target ----
     // Each anchor is the scrollY where a state (from "hero" on) is fully formed.
@@ -593,8 +677,12 @@ const pad = (n: number) => String(n).padStart(2, "0");
       if (edgeLive) updateEdges();
 
       const st = scrollTarget();
+      const globeTransition = homeGlobe?.transitioning ?? false;
+      if (globeTransition) engine.velocity = 0;
       if (!introDone && st > HERO + 0.02) finishIntro();
-      if (introDone) {
+      if (globeTransition) {
+        // The globe controller drives its temporary states by time.
+      } else if (introDone) {
         // The stage follows the scroll exactly: stop mid-morph and it stays mid-morph.
         engine.target = st;
       } else {
@@ -637,8 +725,56 @@ const pad = (n: number) => String(n).padStart(2, "0");
       indexItems.forEach((b, i) => b.classList.toggle("is-current", inScene && i === active));
       const rp = (p - FIRST_PROJECT) / Math.max(1, projectEls.length - 1);
       setStyle(railFill, "transform", `scaleX(${Math.max(0, Math.min(1, rp)).toFixed(4)})`);
+      homeGlobe?.update(now, st);
+      applyInks();
       if (alive) requestAnimationFrame(frame);
     }
+
+    // ---- The globe in the hero ----
+    /** The event point if it is in the hero toggle zone, else null. */
+    function globeZone(e: PointerEvent | MouseEvent): { x: number; y: number } | null {
+      if (!introDone) return null;
+      const t = e.target;
+      if (t instanceof Element && t.closest("a, button, input, textarea, select, [data-intro], header, footer")) {
+        return null;
+      }
+      if (homeGlobe?.active) {
+        if (homeGlobe.presence <= 0) return null;
+      } else if (Math.abs(engine.progress - HERO) >= 0.25) {
+        return null;
+      }
+      const f = sideFocus();
+      const x = e.clientX;
+      const y = e.clientY;
+      if (x < f.x || x > f.x + f.w || y < f.y || y > f.y + f.h) return null;
+      return { x, y };
+    }
+
+    homeGlobe = createHomeGlobe(engine, {
+      heroIndex: HERO,
+      waveHero: () => waveHero,
+      scrollTarget,
+      registerHome,
+      setHeroState: (state) => {
+        states[HERO] = state;
+      },
+      applyInks: () => applyInks(),
+      zone: globeZone,
+    });
+
+    // Keyboard and screen readers use the same toggle. The controller never
+    // moves focus to this button or to the grab surface.
+    const toggleBtn = document.getElementById("home-globe-toggle")!;
+    const onToggleBtn = () => {
+      if (!homeGlobe) return;
+      if (homeGlobe.active) {
+        homeGlobe.toggle(homeGlobe.centre());
+        return;
+      }
+      const f = sideFocus();
+      homeGlobe.toggle({ x: f.x + f.w / 2, y: f.y + f.h / 2 });
+    };
+    toggleBtn.addEventListener("click", onToggleBtn);
 
     // ---- Opening ----
     const intros = [...document.querySelectorAll<HTMLElement>("[data-intro]")];
@@ -721,6 +857,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
         edgeLive = true;
       }, 1200);
       hideBootLines();
+      homeGlobe?.prepare();
     }
 
     async function typeLine(el: HTMLElement, cps: number) {
@@ -783,6 +920,10 @@ const pad = (n: number) => String(n).padStart(2, "0");
       alive = false;
       typing = false;
       cancelAnimationFrame(raf);
+      // Remove the globe listeners before the shared engine is released.
+      homeGlobe?.destroy();
+      homeGlobe = null;
+      toggleBtn.removeEventListener("click", onToggleBtn);
       releaseEngine(engine);
       themeObserver.disconnect();
       layoutObserver?.disconnect();

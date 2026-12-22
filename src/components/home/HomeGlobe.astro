@@ -1,0 +1,193 @@
+---
+import { SITES } from "@lib/sites";
+---
+
+<!--
+  The globe is a layer over the home hero, not a separate view. The home
+  script keeps the page scrollable and changes the hero state of the stage.
+-->
+<div id="home-globe" hidden>
+  <!-- HTML map pins over every dot. warp is 0, so they line up exactly. -->
+  <div id="home-globe-labels" aria-hidden="true" class="pointer-events-none fixed inset-0">
+    {
+      SITES.map((s, i) => (
+        <div class="home-globe-label absolute left-0 top-0 h-0 w-0" style="opacity: 0" data-label={i}>
+          <span class="home-globe-label-line absolute left-0 top-0" />
+          <span class="home-globe-label-pin absolute left-0 top-0" />
+          <div class="home-globe-label-box absolute left-0 top-0">
+            <div class="home-globe-label-name font-mono text-[10px] uppercase tracking-[0.15em] whitespace-nowrap">{s.name}</div>
+            <div class="home-globe-label-details">
+              <div class="home-globe-label-details-inner">
+                <p class="mt-2 font-serif text-sm leading-snug opacity-75">{s.note}</p>
+                <div class="mt-3 flex flex-wrap gap-x-4 gap-y-2 font-mono text-[10px] uppercase tracking-[0.15em] text-accent-primary">
+                  <a
+                    class="home-globe-label-link underline-offset-2 hover:underline"
+                    href={s.url}
+                    target="_blank"
+                    rel="noopener"
+                    tabindex="-1"
+                  >
+                    {new URL(s.url).hostname === "github.com" ? "View the code ↗" : "Visit site ↗"}
+                  </a>
+                  {s.caseStudy && (
+                    <a class="home-globe-label-link underline-offset-2 hover:underline" href={s.caseStudy} tabindex="-1">
+                      Case study →
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      ))
+    }
+  </div>
+
+  <div
+    id="home-globe-grab"
+    tabindex="0"
+    role="group"
+    aria-label="Globe with my sites. Drag or use the arrow keys to turn it."
+    hidden
+  ></div>
+
+  <!-- Keyboard and screen-reader access to every site. -->
+  <ul id="home-globe-sr-sites" class="sr-only" hidden>
+    {
+      SITES.map((s, i) => (
+        <li>
+          <a href={s.url} target="_blank" rel="noopener" data-site-link={i} tabindex="-1">
+            {s.name}. {s.note}
+          </a>
+          {s.caseStudy && (
+            <a href={s.caseStudy} data-site-link={i} tabindex="-1">
+              {s.name}, case study
+            </a>
+          )}
+        </li>
+      ))
+    }
+  </ul>
+</div>
+
+<style is:global>
+  /* The layer stays below the hero text column (z-10) and the header. */
+  #home-globe {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+  }
+  #home-globe[hidden],
+  #home-globe-labels[hidden],
+  #home-globe-grab[hidden],
+  #home-globe-sr-sites[hidden] {
+    display: none;
+  }
+  #home-globe-labels {
+    z-index: 6;
+  }
+  #home-globe-grab {
+    position: fixed;
+    z-index: 5;
+    box-sizing: border-box;
+    border-radius: 50%;
+    cursor: grab;
+    pointer-events: auto;
+    touch-action: pan-y;
+  }
+  #home-globe-grab.is-dragging {
+    cursor: grabbing;
+  }
+  #home-globe-sr-sites {
+    pointer-events: none;
+  }
+
+  .home-globe-label {
+    z-index: 1;
+    pointer-events: none;
+  }
+  .home-globe-label * {
+    pointer-events: none;
+  }
+  .home-globe-label.is-active {
+    z-index: 20;
+  }
+  .home-globe-label.is-active .home-globe-label-link {
+    pointer-events: auto;
+  }
+  .home-globe-label-line {
+    width: 1px;
+    height: 1px;
+    background: rgb(var(--color-ink) / 0.35);
+    transform-origin: 0 50%;
+    will-change: transform;
+  }
+  .home-globe-label-pin {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: rgb(var(--color-ink) / 0.35);
+    will-change: transform;
+  }
+  .home-globe-label-box {
+    will-change: transform;
+  }
+  .home-globe-label-name {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    padding: 2px 4px;
+    background: rgb(var(--color-page) / 0.8);
+  }
+  .home-globe-label-details {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      grid-template-rows 180ms var(--ease-out-soft),
+      opacity 180ms var(--ease-out-soft),
+      visibility 0s linear 180ms;
+  }
+  .home-globe-label-details-inner {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .home-globe-label.is-active .home-globe-label-box {
+    box-sizing: border-box;
+    width: 15rem;
+    max-width: calc(100vw - 32px);
+    padding: 12px;
+    border: 1px solid rgb(var(--color-ink) / 0.12);
+    border-radius: 6px;
+    background: rgb(var(--color-page) / 0.88);
+    text-align: left;
+  }
+  .home-globe-label.is-active .home-globe-label-name {
+    width: auto;
+    max-width: none;
+    padding: 0;
+    background: transparent;
+    color: rgb(var(--color-ink));
+  }
+  .home-globe-label.is-active .home-globe-label-details {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition:
+      grid-template-rows 300ms var(--ease-out-soft),
+      opacity 300ms var(--ease-out-soft),
+      visibility 0s linear 0s;
+  }
+  .home-globe-label.is-active .home-globe-label-line,
+  .home-globe-label.is-active .home-globe-label-pin {
+    background: rgb(var(--color-accent));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .home-globe-label-details {
+      transition: none !important;
+    }
+  }
+</style>
